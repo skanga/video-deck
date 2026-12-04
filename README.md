@@ -33,6 +33,7 @@ run locally after the required dependencies and model assets have been downloade
 - [Troubleshooting](#troubleshooting)
 - [Development and testing](#development-and-testing)
 - [Documentation](#documentation)
+- [License](#license)
 
 ## What you can make
 
@@ -488,3 +489,9 @@ review those terms for your intended use.
 The bundled Source Sans 3 and Source Code Pro fonts use the SIL Open Font License. Preserve their
 [Source Sans 3 license](template/public/fonts/LICENSE-SourceSans3.md) and
 [Source Code Pro license](template/public/fonts/LICENSE-SourceCodePro.md) when distributing projects.
+
+## License
+
+video-deck is released under the [BSD 3-Clause License](LICENSE). Projects created from the template
+include the kit and scripts under the same terms; your own scenes, copy, and assets are yours.
+Third-party dependencies, fonts, and downloaded speech assets keep their own licenses (see above).
