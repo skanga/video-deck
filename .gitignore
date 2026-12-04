@@ -1,0 +1,18 @@
+# Generated build/test output is ignored by template/.gitignore (node_modules/, .deck/, out/),
+# which is also copied into every scaffolded project. This file covers the rest of the tree.
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# npm logs
+npm-debug.log*
+
+# Videos at the repository root are hosted as GitHub attachments (see README.md), not committed,
+# so they are not copied into every skill installation.
+/*.mp4
+/*.srt

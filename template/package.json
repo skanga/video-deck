@@ -1,0 +1,29 @@
+{
+  "name": "video-deck-project",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "still": "node scripts/still.mjs",
+    "frames": "node scripts/extract-frames.mjs",
+    "render": "node scripts/render.mjs",
+    "voice": "node scripts/voice.mjs",
+    "test": "node scripts/test.mjs tests/unit",
+    "test:browser": "node scripts/test.mjs tests/browser --serial",
+    "test:visual": "node scripts/visual.mjs",
+    "test:visual:update": "node scripts/visual.mjs --update",
+    "doctor": "node scripts/doctor.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.63.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

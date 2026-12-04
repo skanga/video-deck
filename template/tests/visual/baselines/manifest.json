@@ -1,0 +1,63 @@
+{
+  "platform": "win32",
+  "browser": "158.0.8127.108",
+  "node": "v24.20.0",
+  "createdAt": "2026-12-04T09:54:02.846Z",
+  "channelThreshold": 24,
+  "maxDifferentRatio": 0.001,
+  "cases": [
+    {
+      "name": "cover",
+      "composition": "Example",
+      "frame": 0
+    },
+    {
+      "name": "chart",
+      "composition": "Example-numbers",
+      "frame": 170
+    },
+    {
+      "name": "handoff-before",
+      "composition": "Example",
+      "frame": 339
+    },
+    {
+      "name": "handoff-start",
+      "composition": "Example",
+      "frame": 340
+    },
+    {
+      "name": "handoff-middle",
+      "composition": "Example",
+      "frame": 355
+    },
+    {
+      "name": "handoff-end",
+      "composition": "Example",
+      "frame": 370
+    },
+    {
+      "name": "handoff-lift",
+      "composition": "Gallery",
+      "frame": 415
+    },
+    {
+      "name": "redaction-start",
+      "composition": "Gallery-screenshot",
+      "frame": 0,
+      "maxDifferentRatio": 0.0001
+    },
+    {
+      "name": "redaction-zoom",
+      "composition": "Gallery-screenshot",
+      "frame": 65,
+      "maxDifferentRatio": 0.0001
+    },
+    {
+      "name": "redaction-end",
+      "composition": "Gallery-screenshot",
+      "frame": 110,
+      "maxDifferentRatio": 0.0001
+    }
+  ]
+}
