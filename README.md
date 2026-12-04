@@ -11,6 +11,7 @@ It comes with a bundled React video project that is used to generate the scenes.
   editor, wait for the upload, and put the resulting https://github.com/user-attachments/assets/...
   URL on its own line below, with a blank line on each side, in place of VIDEO_URL.
 -->
+Here is a demo video created by this SKILL about itself.
 
 https://github.com/user-attachments/assets/155b3226-bd0f-4143-8f4f-111c28653555
 
