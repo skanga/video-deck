@@ -1,3 +1,4 @@
+
 # video-deck
 
 `video-deck` is an agent skill that lets you easily create animated explainer videos for your project. Your agent plans the story, builds scenes from reusable components, reviews captured frames, and renders a local MP4 with optional English narration and subtitles.
@@ -11,7 +12,7 @@ It comes with a bundled React video project that is used to generate the scenes.
   URL on its own line below, with a blank line on each side, in place of VIDEO_URL.
 -->
 
-VIDEO_URL
+https://github.com/user-attachments/assets/155b3226-bd0f-4143-8f4f-111c28653555
 
 The default format is **1920×1080 at 30 fps**, with H.264 video and AAC audio for narrated exports.
 Full narrated renders also produce a matching `.srt` subtitle file. Rendering and speech synthesis
