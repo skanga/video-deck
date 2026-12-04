@@ -1,7 +1,8 @@
 // Minimal MP4 (ISO BMFF) writer: one H.264 video track (no B-frames) and an optional AAC audio track.
 // Layout: ftyp, moov, mdat ("fast start", so players can begin before the whole file loads).
-//   buildMp4({ width, height, fps, avcC, samples: [{ data: Buffer, key: boolean }], color,
+//   buildMp4Parts({ width, height, fps, avcC, samples: [{ data: Buffer, key: boolean }], color,
 //              audio?: { sampleRate, channels, asc: Buffer, samples: Buffer[] } })  // 1024-sample AAC frames
+// Returns [header, ...video, ...audio], reusing sample buffers for sequential file writes.
 
 const u8 = (...n) => Buffer.from(n);
 const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
@@ -28,6 +29,7 @@ const MATRIXC = { rgb: 0, bt709: 1, bt470bg: 5, smpte170m: 6, "bt2020-ncl": 9 };
 
 function audioTrak(a, movieScale, chunkOffset) {
   const n = a.samples.length;
+  if (n === 0) throw new Error("no audio samples to write");
   const duration = n * 1024;
   const sizes = a.samples.map((b) => b.length);
   const bitrate = Math.round((sizes.reduce((x, y) => x + y, 0) * 8 * a.sampleRate) / duration);
@@ -55,7 +57,7 @@ function audioTrak(a, movieScale, chunkOffset) {
   );
 }
 
-export function buildMp4({ width, height, fps, avcC, samples, color, audio }) {
+export function buildMp4Parts({ width, height, fps, avcC, samples, color, audio }) {
   if (!samples.length) throw new Error("no samples to write");
   const timescale = fps * 1000, delta = 1000, movieScale = 1000;
   const duration = samples.length * delta;
@@ -113,5 +115,10 @@ export function buildMp4({ width, height, fps, avcC, samples, color, audio }) {
   const ftyp = box("ftyp", Buffer.from("isom", "latin1"), u32(0x200), Buffer.from("isomiso2avc1mp41", "latin1"));
   const moovLen = moov(0).length; // offset value does not change the size
   const header = Buffer.concat([ftyp, moov(ftyp.length + moovLen + 8), u32(mdatSize), Buffer.from("mdat", "latin1")]);
-  return Buffer.concat([header, ...samples.map((s) => s.data), ...(audio ? audio.samples : [])]);
+  return [header, ...samples.map((s) => s.data), ...(audio ? audio.samples : [])];
+}
+
+// Compatibility for callers that explicitly need one contiguous in-memory MP4.
+export function buildMp4(options) {
+  return Buffer.concat(buildMp4Parts(options));
 }

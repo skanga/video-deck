@@ -159,6 +159,10 @@ the destination; the renderer never deletes the old file first. Without the flag
 publication also refuses a file created by another process during rendering. This path requires
 hard-link support; an unsupported filesystem fails without falling back to a partial copy.
 
+The MP4 header and encoded samples are written sequentially to that staging file, avoiding a
+second full-size MP4 buffer. Encoded samples remain in memory until export completes; the writer
+still limits the combined media payload plus its `mdat` header to 4 GiB minus one byte.
+
 Concurrent authorized `--overwrite` exports use the last successful publication. Use distinct
 filenames if both cuts must survive. Handled write/publication failures preserve the old export and
 clean their staging files. A killed process may leave an `.export-*` directory: confirm the render
@@ -168,8 +172,8 @@ it is not a hardware-failure guarantee. Do not delete the old MP4 to bypass a pu
 ## Narration cache recovery
 
 Assets default to `~/.cache/video-deck/`; `VIDEO_DECK_CACHE` changes the location. Model, tokenizer,
-dictionaries, and `af_heart`/`am_michael` voice files have SHA-256 checks on download and reuse.
-Other voices are commit-pinned without expected hashes. The runtime uses a fixed npm package
+dictionaries, and all 28 supported voice files have SHA-256 checks on download and reuse,
+including downloads from mirrors. The runtime uses a fixed npm package
 version, not a locked dependency tree or this asset checksum manifest.
 
 Asset and synthesized-clip cache writes use unique staging files and atomic rename. Runtime installs

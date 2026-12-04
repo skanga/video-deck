@@ -100,7 +100,7 @@ export const ChatWindow: React.FC<{
   useLayoutEffect(() => {
     if (follow) {
       const hs = messages.map((_, i) => rows.current[i]?.offsetHeight ?? 0);
-      if (hs.some((h, i) => h !== heights[i])) setHeights(hs);
+      if (hs.length !== heights.length || hs.some((h, i) => h !== heights[i])) setHeights(hs);
     }
     const el = lift ? rows.current[lift.index] : null;
     if (!el) return;

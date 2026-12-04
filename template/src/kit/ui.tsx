@@ -80,9 +80,9 @@ export const Cursor: React.FC<{ x: number; y: number; press?: number; opacity?: 
   const [aim, setAim] = useState<{ x: number; y: number } | null>(null);
   useLayoutEffect(() => {
     const host = ref.current?.parentElement;
-    if (!to || !host) return;
+    if (!to || !host) { if (aim) setAim(null); return; }
     const el = host.querySelector(`[data-target="${CSS.escape(to)}"]`) ?? document.querySelector(`[data-target="${CSS.escape(to)}"]`);
-    if (!el) return;
+    if (!el) { if (aim) setAim(null); return; }
     const h = host.getBoundingClientRect(), b = el.getBoundingClientRect(), k = h.width / host.offsetWidth || 1;
     const next = { x: (b.left + b.width / 2 - h.left) / k - 5, y: (b.top + b.height / 2 - h.top) / k - 3 }; // tip of the arrow on the centre
     if (!aim || Math.abs(next.x - aim.x) > 0.5 || Math.abs(next.y - aim.y) > 0.5) setAim(next);
@@ -102,7 +102,8 @@ export const CountUp: React.FC<{ to: number; t: number; decimals?: number; prefi
 
 // Horizontal bar chart. Bars grow in sequence as `t` goes 0 -> 1.
 export const Bars: React.FC<{ data: { label: string; value: number; highlight?: boolean }[]; t: number; width: number; unit?: string }> = ({ data, t, width, unit = "" }) => {
-  const max = Math.max(...data.map((d) => d.value));
+  const max = Math.max(0, ...data.map((d) => d.value));
+  const barWidth = Math.max(0, width - 380);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 34, fontFamily: FONT, width }}>
       {data.map((d, i) => {
@@ -110,7 +111,7 @@ export const Bars: React.FC<{ data: { label: string; value: number; highlight?: 
         return (
           <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 18 }}>
             <div style={{ width: 220, fontSize: TYPE.body, color: C.dim, textAlign: "right" }}>{d.label}</div>
-            <div style={{ height: 64, width: (width - 380) * (d.value / max) * k, background: d.highlight ? C.accent : C.ink, borderRadius: 10 }} />
+            <div style={{ height: 64, width: barWidth * (max > 0 ? Math.max(0, d.value) / max : 0) * k, background: d.highlight ? C.accent : C.ink, borderRadius: 10 }} />
             <div style={{ fontSize: TYPE.body + 4, fontWeight: 600, opacity: k }}><CountUp to={d.value} t={k} suffix={unit} /></div>
           </div>
         );

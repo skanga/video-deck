@@ -97,7 +97,7 @@ pick the voice per film with `filmCompositions("Video", shots, { voice: "am_mich
 - `useExit()` gives 0→1 during the outgoing handoff, for custom exit motion.
 - `useHandingOff()` is true from the first overlapping frame. Hide shared elements with it so they don't appear twice.
 - `shotStart(shots, id)` returns the shot's content start in the full film. It returns 0 if the ID is absent; verify the ID rather than treating that fallback as a successful lookup.
-- `len` is the shot's own length. For normal-length shots (at least `DIP` frames), cuts and dips add no time; each incoming `handoff` subtracts `HAND` (30) frames from the sum. Use `place(shots).length` for the exact duration.
+- `len` is the shot's own length. Cuts and dips add no time; each incoming `handoff` subtracts `HAND` (30) frames from the sum. A shot preceding a dip must be at least `DIP` (22) frames long; use an incoming `cut` after shorter shots. Use `place(shots).length` for the exact duration.
 
 `place()` and `filmCompositions()` validate shots before rendering. A film needs at least one shot.
 IDs must be unique, start with a letter or digit, and contain only letters, digits, `_` or `-`.
@@ -160,7 +160,7 @@ file layout. Synthesized clip caches live in the project's `.deck/voice/`. Named
 ### Asset integrity and cache recovery
 
 Downloads are pinned to fixed upstream commits. SHA-256 checks cover the model, tokenizer, dictionaries
-and the `af_heart`/`am_michael` voices on download and reuse; other voices are commit-pinned only.
+and all 28 supported voices on download and reuse, including downloads from mirrors.
 Cache writes are atomic, and the runtime install is guarded by a per-version lock.
 
 On a checksum error or a stale lock, confirm no job is using the named entry and get permission

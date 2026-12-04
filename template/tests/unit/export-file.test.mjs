@@ -18,6 +18,40 @@ test('new exports publish complete bytes without temporary leftovers',t=>{
   assert.equal(fs.readFileSync(file,'utf8'),'complete MP4');
   assert.deepEqual(fs.readdirSync(dir),['video.mp4']);
 });
+
+test('parts are written individually in order and synced before publication',t=>{
+  const {dir,file}=fixture(t);
+  const parts=[Buffer.from('header'),Buffer.alloc(0),Buffer.from('video'),Buffer.from('audio')];
+  const write=fs.writeFileSync,sync=fs.fsyncSync,link=fs.linkSync;
+  const received=[];let synced=false;
+  fs.writeFileSync=(fd,data)=>{received.push(data);return write(fd,data);};
+  fs.fsyncSync=fd=>{synced=true;return sync(fd);};
+  fs.linkSync=(from,to)=>{assert.equal(synced,true);assert.equal(fs.readFileSync(from,'utf8'),'headervideoaudio');return link(from,to);};
+  try {writeExport(file,parts);}
+  finally {fs.writeFileSync=write;fs.fsyncSync=sync;fs.linkSync=link;}
+  assert.equal(received.length,parts.length);
+  parts.forEach((part,i)=>assert.equal(received[i],part,'write the original buffer without copying'));
+  assert.equal(fs.readFileSync(file,'utf8'),'headervideoaudio');
+  assert.deepEqual(fs.readdirSync(dir),['video.mp4']);
+});
+
+for(const overwrite of [false,true]) {
+  test(`failure midway through parts preserves destination and removes staging (overwrite=${overwrite})`,t=>{
+    const {dir,file}=fixture(t);
+    if(overwrite)fs.writeFileSync(file,'original');
+    const write=fs.writeFileSync;let writes=0;
+    fs.writeFileSync=(fd,data)=>{
+      if(++writes===2)throw Error('second part failed');
+      return write(fd,data);
+    };
+    try {assert.throws(()=>writeExport(file,[Buffer.from('first'),Buffer.from('second')],{overwrite}),/second part failed/);}
+    finally {fs.writeFileSync=write;}
+    assert.equal(writes,2);
+    if(overwrite)assert.equal(fs.readFileSync(file,'utf8'),'original');
+    else assert.equal(fs.existsSync(file),false);
+    assert.deepEqual(fs.readdirSync(dir),overwrite?['video.mp4']:[]);
+  });
+}
 test('existing exports require explicit overwrite',t=>{
   const {dir,file}=fixture(t);fs.writeFileSync(file,'original');
   assert.throws(()=>writeExport(file,Buffer.from('replacement')),/already exists.*--overwrite/s);

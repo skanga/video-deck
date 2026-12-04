@@ -39,8 +39,9 @@ Missing images or dimension mismatches may not have a pixel diff. Setup/capture 
 before comparison artifacts exist; use the command error to diagnose those failures.
 
 The skill's CI runner copies retained comparison artifacts to `template/out/ci/visual/` before
-removing its temporary test project. Whether those files are uploaded depends on the repository's
-hosted workflow. Remove failure artifacts only after review; do not delete baseline files as cleanup.
+removing its temporary test project. This repository's GitHub Actions workflow uploads available
+artifacts even after failures and retains them for 14 days. Generated projects need their own hosted
+workflow. Remove failure artifacts only after review; do not delete baseline files as cleanup.
 
 ## Environment changes
 

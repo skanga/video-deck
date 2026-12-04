@@ -25,6 +25,23 @@ test('overrides are case insensitive and support phonemes and sound-alikes', asy
   assert.equal(phonemize('widget',lex,{Widget:'wˈɪʤɪt'}).phonemes,'wˈɪʤɪt');
   assert.throws(()=>phonemize('widget',lex,{widget:7}), /widget.*string/i);
 });
+test("possessive sound-alike overrides resolve the stem once", async (t) => {
+  const { lex } = await setup(t);
+  const word = lex.word.bind(lex);
+  let calls = 0;
+  lex.word = (text, ctx) => {
+    if (text === "hello") calls++;
+    return word(text, ctx);
+  };
+  assert.equal(phonemize("widget's", lex, { widget: "hello" }).phonemes, "həlˈOz");
+  assert.equal(calls, 1);
+  calls = 0;
+  assert.equal(phonemize("widget's", lex, {
+    widget: "hello", "widget's": "wˈɪʤɪts",
+  }).phonemes, "wˈɪʤɪts");
+  assert.equal(calls, 0, "a full-word override bypasses the stem lookup");
+});
+
 test('pronounce.json rejects invalid shapes and values with file context',async t=>{
   const {dir}=await setup(t);
   for(const invalid of [null,[],7,{widget:7}]) {

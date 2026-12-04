@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Windows / Node 24 / Chrome
+    # Visual baselines were captured on Windows; keep comparisons on the same OS.
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: template/package-lock.json
+
+      - name: Set up Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: stable
+
+      - name: Run maintainer checks
+        run: node scripts/ci.mjs
+        env:
+          VIDEO_DECK_BROWSER: ${{ steps.chrome.outputs.chrome-path }}
+
+      - name: Upload CI artifacts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ci-windows-node24
+          path: template/out/ci/
+          if-no-files-found: warn
+          retention-days: 14

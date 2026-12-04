@@ -6,7 +6,8 @@
 // https://www.apache.org/licenses/LICENSE-2.0
 import fs from "node:fs";
 
-const PRIMARY = "ˈ", SECONDARY = "ˌ";
+const PRIMARY = "ˈ",
+  SECONDARY = "ˌ";
 const VOWELS = new Set("AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻ");
 const CONSONANTS = new Set("bdfhjklmnpstvwzðŋɡɹɾʃʒʤʧθ");
 const US_TAUS = new Set("AIOWYiuæɑəɛɪɹʊʌ");
@@ -27,40 +28,69 @@ function restress(ps) {
     const j = ips.slice(i).find(([, v]) => VOWELS.has(v));
     if (j) ips[i] = [j[0] - 0.5, p];
   }
-  return ips.sort((a, b) => a[0] - b[0]).map(([, p]) => p).join("");
+  return ips
+    .sort((a, b) => a[0] - b[0])
+    .map(([, p]) => p)
+    .join("");
 }
 
 export function applyStress(ps, stress) {
   if (stress == null || ps == null) return ps;
   if (stress < -1) return ps.replaceAll(PRIMARY, "").replaceAll(SECONDARY, "");
-  if (stress === -1 || ((stress === 0 || stress === -0.5) && ps.includes(PRIMARY))) return ps.replaceAll(SECONDARY, "").replaceAll(PRIMARY, SECONDARY);
-  if ([0, 0.5, 1].includes(stress) && !hasStress(ps)) return hasVowel(ps) ? restress(SECONDARY + ps) : ps;
-  if (stress >= 1 && !ps.includes(PRIMARY) && ps.includes(SECONDARY)) return ps.replaceAll(SECONDARY, PRIMARY);
+  if (stress === -1 || ((stress === 0 || stress === -0.5) && ps.includes(PRIMARY)))
+    return ps.replaceAll(SECONDARY, "").replaceAll(PRIMARY, SECONDARY);
+  if ([0, 0.5, 1].includes(stress) && !hasStress(ps))
+    return hasVowel(ps) ? restress(SECONDARY + ps) : ps;
+  if (stress >= 1 && !ps.includes(PRIMARY) && ps.includes(SECONDARY))
+    return ps.replaceAll(SECONDARY, PRIMARY);
   if (stress > 1 && !hasStress(ps)) return hasVowel(ps) ? restress(PRIMARY + ps) : ps;
   return ps;
 }
 
 // --- numbers -----------------------------------------------------------------------------------
-const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const ONES =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " ",
+  );
 const TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
-const SCALES = [[1e12, "trillion"], [1e9, "billion"], [1e6, "million"], [1e3, "thousand"]];
+const SCALES = [
+  [1e12, "trillion"],
+  [1e9, "billion"],
+  [1e6, "million"],
+  [1e3, "thousand"],
+];
 export function cardinal(n) {
+  if (!Number.isSafeInteger(n)) throw new RangeError("cardinal requires a safe integer");
   if (n < 0) return `minus ${cardinal(-n)}`;
   if (n < 20) return ONES[n];
   if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : "");
-  if (n < 1000) return `${ONES[Math.floor(n / 100)]} hundred` + (n % 100 ? ` ${cardinal(n % 100)}` : "");
-  for (const [v, name] of SCALES) if (n >= v) return `${cardinal(Math.floor(n / v))} ${name}` + (n % v ? ` ${cardinal(n % v)}` : "");
+  if (n < 1000)
+    return `${ONES[Math.floor(n / 100)]} hundred` + (n % 100 ? ` ${cardinal(n % 100)}` : "");
+  for (const [v, name] of SCALES)
+    if (n >= v)
+      return `${cardinal(Math.floor(n / v))} ${name}` + (n % v ? ` ${cardinal(n % v)}` : "");
   return String(n);
 }
-const ORD = { one: "first", two: "second", three: "third", five: "fifth", eight: "eighth", nine: "ninth", twelve: "twelfth" };
+const ORD = {
+  one: "first",
+  two: "second",
+  three: "third",
+  five: "fifth",
+  eight: "eighth",
+  nine: "ninth",
+  twelve: "twelfth",
+};
 export function ordinal(n) {
   const words = cardinal(n).split(/([ -])/);
   const last = words.pop();
-  return words.join("") + (ORD[last] ?? (last.endsWith("y") ? `${last.slice(0, -1)}ieth` : `${last}th`));
+  return (
+    words.join("") + (ORD[last] ?? (last.endsWith("y") ? `${last.slice(0, -1)}ieth` : `${last}th`))
+  );
 }
 function year(n) {
   if (n % 1000 < 10 && n % 1000 !== 0 && n >= 2000) return cardinal(n);
-  const hi = Math.floor(n / 100), lo = n % 100;
+  const hi = Math.floor(n / 100),
+    lo = n % 100;
   if (lo === 0) return n % 1000 === 0 ? cardinal(n) : `${cardinal(hi)} hundred`;
   return `${cardinal(hi)} ${lo < 10 ? `oh ${ONES[lo]}` : cardinal(lo)}`;
 }
@@ -69,10 +99,17 @@ export function numberWords(tok) {
   const m = /^(-?)([\d,]*\d)(?:\.(\d+))?([a-z']*)$/.exec(tok);
   if (!m) return null;
   const [, neg, int, frac, suffix] = m;
-  const n = Number(int.replaceAll(",", ""));
+  const digits = int.replaceAll(",", "");
+  const n = Number(digits);
   let words;
-  if (ORDINALS.has(suffix) && !frac) words = ordinal(n);
-  else if (!frac && !neg && int.length === 4 && !int.includes(",") && n >= 1100 && n < 2100) words = year(n);
+  if (!Number.isSafeInteger(n)) {
+    // Use the original digits: Number may have rounded them or become Infinity.
+    const spoken = [...digits].map((d) => ONES[+d]);
+    if (ORDINALS.has(suffix) && !frac) spoken[spoken.length - 1] = ordinal(+digits.at(-1));
+    words = spoken.join(" ") + (frac ? ` point ${[...frac].map((d) => ONES[+d]).join(" ")}` : "");
+  } else if (ORDINALS.has(suffix) && !frac) words = ordinal(n);
+  else if (!frac && !neg && int.length === 4 && !int.includes(",") && n >= 1100 && n < 2100)
+    words = year(n);
   else words = cardinal(n) + (frac ? ` point ${[...frac].map((d) => ONES[+d]).join(" ")}` : "");
   return { words: (neg ? "minus " : "") + words, suffix: ORDINALS.has(suffix) ? "" : suffix };
 }
@@ -83,8 +120,9 @@ function grow(d) {
   const e = {};
   for (const [k, v] of Object.entries(d)) {
     if (k.length < 2) continue;
-    if (k === k.toLowerCase()) { if (k !== capitalize(k)) e[capitalize(k)] = v; }
-    else if (k === capitalize(k)) e[k.toLowerCase()] = v;
+    if (k === k.toLowerCase()) {
+      if (k !== capitalize(k)) e[capitalize(k)] = v;
+    } else if (k === capitalize(k)) e[k.toLowerCase()] = v;
   }
   return { ...e, ...d };
 }
@@ -95,7 +133,9 @@ export class Lexicon {
     this.silvers = grow(JSON.parse(fs.readFileSync(silverPath, "utf8")));
   }
 
-  has(w) { return Object.hasOwn(this.golds, w) || Object.hasOwn(this.silvers, w); }
+  has(w) {
+    return Object.hasOwn(this.golds, w) || Object.hasOwn(this.silvers, w);
+  }
 
   // Spells a word letter by letter ("AJO" -> "A J O"), stressing the last letter.
   spell(word) {
@@ -108,8 +148,13 @@ export class Lexicon {
 
   lookup(word, stress, ctx) {
     if (word === word.toUpperCase() && !Object.hasOwn(this.golds, word)) word = word.toLowerCase();
-    let ps = Object.hasOwn(this.golds, word) ? this.golds[word] : Object.hasOwn(this.silvers, word) ? this.silvers[word] : null;
-    if (ps && typeof ps === "object") ps = ctx?.futureVowel == null && "None" in ps ? ps.None : ps.DEFAULT;
+    let ps = Object.hasOwn(this.golds, word)
+      ? this.golds[word]
+      : Object.hasOwn(this.silvers, word)
+        ? this.silvers[word]
+        : null;
+    if (ps && typeof ps === "object")
+      ps = ctx?.futureVowel == null && "None" in ps ? ps.None : ps.DEFAULT;
     if (ps == null) return this.spell(word);
     return applyStress(ps, stress);
   }
@@ -125,10 +170,12 @@ export class Lexicon {
   special(word, stress, ctx) {
     if (Object.hasOwn(SYMBOLS, word)) return this.lookup(SYMBOLS[word], null, ctx);
     if (word === "a" || word === "A") return "ɐ";
-    if (["am", "Am", "AM"].includes(word)) return ctx.futureVowel == null || word !== "am" || stress > 0 ? this.golds.am : "ɐm";
+    if (["am", "Am", "AM"].includes(word))
+      return ctx.futureVowel == null || word !== "am" || stress > 0 ? this.golds.am : "ɐm";
     if (["an", "An", "AN"].includes(word)) return "ɐn";
     if (word === "I") return `${SECONDARY}I`;
-    if (["to", "To"].includes(word)) return ctx.futureVowel == null ? this.golds.to : ctx.futureVowel ? "tʊ" : "tə";
+    if (["to", "To"].includes(word))
+      return ctx.futureVowel == null ? this.golds.to : ctx.futureVowel ? "tʊ" : "tə";
     if (["in", "In"].includes(word)) return (ctx.futureVowel == null ? PRIMARY : "") + "ɪn";
     if (["the", "The"].includes(word)) return ctx.futureVowel === true ? "ði" : "ðə";
     if (/^vs\.?$/i.test(word)) return this.lookup("versus", null, ctx);
@@ -146,8 +193,13 @@ export class Lexicon {
     if (word.length < 3 || !word.endsWith("s")) return null;
     let stem;
     if (!word.endsWith("ss") && this.known(word.slice(0, -1))) stem = word.slice(0, -1);
-    else if ((word.endsWith("'s") || (word.length > 4 && word.endsWith("es") && !word.endsWith("ies"))) && this.known(word.slice(0, -2))) stem = word.slice(0, -2);
-    else if (word.length > 4 && word.endsWith("ies") && this.known(`${word.slice(0, -3)}y`)) stem = `${word.slice(0, -3)}y`;
+    else if (
+      (word.endsWith("'s") || (word.length > 4 && word.endsWith("es") && !word.endsWith("ies"))) &&
+      this.known(word.slice(0, -2))
+    )
+      stem = word.slice(0, -2);
+    else if (word.length > 4 && word.endsWith("ies") && this.known(`${word.slice(0, -3)}y`))
+      stem = `${word.slice(0, -3)}y`;
     else return null;
     return this.s(this.lookup(stem, stress, ctx));
   }
@@ -164,13 +216,20 @@ export class Lexicon {
     if (word.length < 4 || !word.endsWith("d")) return null;
     let stem;
     if (!word.endsWith("dd") && this.known(word.slice(0, -1))) stem = word.slice(0, -1);
-    else if (word.length > 4 && word.endsWith("ed") && !word.endsWith("eed") && this.known(word.slice(0, -2))) stem = word.slice(0, -2);
+    else if (
+      word.length > 4 &&
+      word.endsWith("ed") &&
+      !word.endsWith("eed") &&
+      this.known(word.slice(0, -2))
+    )
+      stem = word.slice(0, -2);
     else return null;
     return this.ed(this.lookup(stem, stress, ctx));
   }
   ing(stem) {
     if (!stem) return null;
-    if (stem.length > 1 && stem.at(-1) === "t" && US_TAUS.has(stem.at(-2))) return `${stem.slice(0, -1)}ɾɪŋ`;
+    if (stem.length > 1 && stem.at(-1) === "t" && US_TAUS.has(stem.at(-2)))
+      return `${stem.slice(0, -1)}ɾɪŋ`;
     return `${stem}ɪŋ`;
   }
   stemIng(word, stress, ctx) {
@@ -178,7 +237,12 @@ export class Lexicon {
     let stem;
     if (word.length > 5 && this.known(word.slice(0, -3))) stem = word.slice(0, -3);
     else if (this.known(`${word.slice(0, -3)}e`)) stem = `${word.slice(0, -3)}e`;
-    else if (word.length > 5 && /([bcdgklmnprstvxz])\1ing$|cking$/.test(word) && this.known(word.slice(0, -4))) stem = word.slice(0, -4);
+    else if (
+      word.length > 5 &&
+      /([bcdgklmnprstvxz])\1ing$|cking$/.test(word) &&
+      this.known(word.slice(0, -4))
+    )
+      stem = word.slice(0, -4);
     else return null;
     return this.ing(this.lookup(stem, stress, ctx));
   }
@@ -190,18 +254,34 @@ export class Lexicon {
     const sp = this.special(word, stress, ctx);
     if (sp != null) return sp;
     const wl = word.toLowerCase();
-    if (word.length > 1 && word !== wl && !this.has(word) && (word === word.toUpperCase() || word.slice(1) === word.slice(1).toLowerCase())
-      && (this.has(wl) || this.stemS(wl, stress, ctx) || this.stemEd(wl, stress, ctx) || this.stemIng(wl, stress, ctx))) word = wl;
+    if (
+      word.length > 1 &&
+      word !== wl &&
+      !this.has(word) &&
+      (word === word.toUpperCase() || word.slice(1) === word.slice(1).toLowerCase()) &&
+      (this.has(wl) ||
+        this.stemS(wl, stress, ctx) ||
+        this.stemEd(wl, stress, ctx) ||
+        this.stemIng(wl, stress, ctx))
+    )
+      word = wl;
     if (this.known(word)) return this.lookup(word, stress, ctx);
-    if (word.endsWith("s'") && this.known(`${word.slice(0, -2)}'s`)) return this.lookup(`${word.slice(0, -2)}'s`, stress, ctx);
-    if (word.endsWith("'") && this.known(word.slice(0, -1))) return this.lookup(word.slice(0, -1), stress, ctx);
-    return this.stemS(word, stress, ctx) ?? this.stemEd(word, stress, ctx) ?? this.stemIng(word, stress ?? 0.5, ctx);
+    if (word.endsWith("s'") && this.known(`${word.slice(0, -2)}'s`))
+      return this.lookup(`${word.slice(0, -2)}'s`, stress, ctx);
+    if (word.endsWith("'") && this.known(word.slice(0, -1)))
+      return this.lookup(word.slice(0, -1), stress, ctx);
+    return (
+      this.stemS(word, stress, ctx) ??
+      this.stemEd(word, stress, ctx) ??
+      this.stemIng(word, stress ?? 0.5, ctx)
+    );
   }
 }
 
 // --- text -> tokens ------------------------------------------------------------------------------
 // Splits text into words, numbers and punctuation. `[text](/phonemes/)` sets a word's phonemes directly.
-const TOKEN = /\[([^\]]+)\]\(\/([^/)]+)\/\)|(\d{1,2})(?::(\d{2}))?\s?([AaPp])\.?\s?[Mm](?:\.(?=\s+[a-z]))?(?![A-Za-z])|(\d{1,2}):(\d{2})(?!\d)|\$?(?:(?<![A-Za-z\d])-)?\d(?:[\d,]*\d)?(?:\.\d+)?(?:st|nd|rd|th|s|'s)?|[A-Za-z]+(?:['’][A-Za-z]+)*|[%&+@]|[;:,.!?—…"“”()]|\s[-–]\s|./gsu;
+const TOKEN =
+  /\[([^\]]+)\]\(\/([^/)]+)\/\)|(\d{1,2})(?::(\d{2}))?\s?([AaPp])\.?\s?[Mm](?:\.(?=\s+[a-z]))?(?![A-Za-z])|(\d{1,2}):(\d{2})(?!\d)|\$?(?:(?<![A-Za-z\d])-)?\d(?:[\d,]*\d)?(?:\.\d+)?(?:st|nd|rd|th|s|'s)?|[A-Za-z]+(?:['’][A-Za-z]+)*|[%&+@]|[;:,.!?—…"“”()]|\s[-–]\s|./gsu;
 function camelSplit(w) {
   return w.split(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/);
 }
@@ -209,7 +289,8 @@ function camelSplit(w) {
 // "runbook" -> "run" + "book": split an unknown word into two dictionary words (each 3+ letters).
 function compound(w, lexicon, ctx) {
   for (let i = w.length - 3; i >= 3; i--) {
-    const a = lexicon.word(w.slice(0, i), ctx), b = lexicon.word(w.slice(i), ctx);
+    const a = lexicon.word(w.slice(0, i), ctx),
+      b = lexicon.word(w.slice(i), ctx);
     if (a != null && b != null) return `${a}${b.replace(/ˈ/g, "ˌ")}`;
   }
   return null;
@@ -222,7 +303,12 @@ function clock(h, mm, ap, space) {
   if (min > 0) words.push(...(min < 10 ? ["oh", cardinal(min)] : cardinal(min).split(/[ -]/)));
   else if (!ap) words.push("o'clock");
   const out = words.map((w) => ({ text: w, space: true, num: true }));
-  if (ap) out.push({ text: ap.toUpperCase() + "M", ps: ap.toLowerCase() === "a" ? "ˌAˈɛm" : "pˌiˈɛm", space });
+  if (ap)
+    out.push({
+      text: ap.toUpperCase() + "M",
+      ps: ap.toLowerCase() === "a" ? "ˌAˈɛm" : "pˌiˈɛm",
+      space,
+    });
   else out.at(-1).space = space;
   return out;
 }
@@ -232,24 +318,51 @@ export function tokenize(text) {
   let m;
   TOKEN.lastIndex = 0;
   while ((m = TOKEN.exec(text))) {
-    const t = m[0], space = /\s/.test(text[TOKEN.lastIndex] ?? " ") || TOKEN.lastIndex >= text.length;
-    if (m[1]) { out.push({ text: m[1], ps: m[2], space }); continue; }
-    if (m[3] || m[6]) { out.push(...clock(m[3] ?? m[6], m[4] ?? m[7], m[5], space)); continue; }
-    if (/^\s[-–]\s$/.test(t)) { out.push({ text: "—", ps: "—", space: true }); continue; }
-    if (/^\s$/.test(t)) { if (out.length) out.at(-1).space = true; continue; }
-    if (t === "." && /\S/.test(text[m.index - 1] ?? " ") && /\S/.test(text[m.index + 1] ?? " ")) { out.push({ text: "dot", space: true }); continue; }
-    if (PUNCTS.has(t)) { out.push({ text: t, ps: t, space }); continue; }
+    const t = m[0],
+      space = /\s/.test(text[TOKEN.lastIndex] ?? " ") || TOKEN.lastIndex >= text.length;
+    if (m[1]) {
+      out.push({ text: m[1], ps: m[2], space });
+      continue;
+    }
+    if (m[3] || m[6]) {
+      out.push(...clock(m[3] ?? m[6], m[4] ?? m[7], m[5], space));
+      continue;
+    }
+    if (/^\s[-–]\s$/.test(t)) {
+      out.push({ text: "—", ps: "—", space: true });
+      continue;
+    }
+    if (/^\s$/.test(t)) {
+      if (out.length) out.at(-1).space = true;
+      continue;
+    }
+    if (t === "." && /\S/.test(text[m.index - 1] ?? " ") && /\S/.test(text[m.index + 1] ?? " ")) {
+      out.push({ text: "dot", space: true });
+      continue;
+    }
+    if (PUNCTS.has(t)) {
+      out.push({ text: t, ps: t, space });
+      continue;
+    }
     if (/^\$?-?\d/.test(t)) {
       const dollars = t.startsWith("$");
       const nw = numberWords(dollars ? t.slice(1) : t);
       if (nw) {
-        const words = `${nw.words}${dollars ? (nw.words === "one" ? " dollar" : " dollars") : ""}`.split(/[ -]/);
-        words.forEach((w, i) => out.push({ text: w, space: i < words.length - 1 || space, num: true }));
+        const words =
+          `${nw.words}${dollars ? (nw.words === "one" ? " dollar" : " dollars") : ""}`.split(
+            /[ -]/,
+          );
+        words.forEach((w, i) =>
+          out.push({ text: w, space: i < words.length - 1 || space, num: true }),
+        );
         if (nw.suffix) out.at(-1).suffix = nw.suffix;
         continue;
       }
     }
-    if (/^[A-Za-z]/.test(t) || Object.hasOwn(SYMBOLS, t)) { out.push({ text: t, space }); continue; }
+    if (/^[A-Za-z]/.test(t) || Object.hasOwn(SYMBOLS, t)) {
+      out.push({ text: t, space });
+      continue;
+    }
     // anything else (slashes, hyphens inside words, emoji) is a soft word break
     if (out.length) out.at(-1).space = true;
   }
@@ -258,9 +371,20 @@ export function tokenize(text) {
 
 // Tech names the dictionary lacks. A project's pronounce.json overrides these.
 export const BUILT_IN = {
-  kubernetes: "kˌubəɹnˈɛtiz", kubectl: "cube control", jira: "ʤˈiɹə", grafana: "ɡɹəfˈɑnə", splunk: "splˈʌŋk",
-  nginx: "engine x", postgres: "pˈOstɡɹɛs", redis: "ɹˈɛdɪs", kafka: "kˈɑfkə", json: "ʤˈAsən", yaml: "jˈæməl",
-  retrigger: "ɹitɹˈɪɡəɹ", retriggers: "ɹitɹˈɪɡəɹz", retriggered: "ɹitɹˈɪɡəɹd",
+  kubernetes: "kˌubəɹnˈɛtiz",
+  kubectl: "cube control",
+  jira: "ʤˈiɹə",
+  grafana: "ɡɹəfˈɑnə",
+  splunk: "splˈʌŋk",
+  nginx: "engine x",
+  postgres: "pˈOstɡɹɛs",
+  redis: "ɹˈɛdɪs",
+  kafka: "kˈɑfkə",
+  json: "ʤˈAsən",
+  yaml: "jˈæməl",
+  retrigger: "ɹitɹˈɪɡəɹ",
+  retriggers: "ɹitɹˈɪɡəɹz",
+  retriggered: "ɹitɹˈɪɡəɹd",
 };
 const SPELL_MAX = 4; // unknown words this short are taken as acronyms ("ajo") and reported as spelled, not unknown
 
@@ -268,14 +392,16 @@ const SPELL_MAX = 4; // unknown words this short are taken as acronyms ("ajo") a
 function markLetters(toks, lexicon) {
   const letter = (t) => t && t.ps == null && /^[A-Z]$/.test(t.text);
   toks.forEach((tk, i) => {
-    if (tk.text === "A" && tk.ps == null && (letter(toks[i - 1]) || letter(toks[i + 1]))) tk.ps = lexicon.spell("A");
+    if (tk.text === "A" && tk.ps == null && (letter(toks[i - 1]) || letter(toks[i + 1])))
+      tk.ps = lexicon.spell("A");
   });
 }
 
 export function phonemize(text, lexicon, extra = {}) {
   const toks = tokenize(text);
   markLetters(toks, lexicon);
-  const unknown = [], spelled = [];
+  const unknown = [],
+    spelled = [];
   const table = new Map();
   for (const [k, v] of Object.entries({ ...BUILT_IN, ...extra })) {
     if (typeof v !== "string") throw new Error(`Pronunciation for "${k}" must be a string`);
@@ -292,10 +418,16 @@ export function phonemize(text, lexicon, extra = {}) {
         if (v == null) return null;
         if (/[ˈˌ]/.test(v)) return v;
         const r = phonemize(v, lexicon);
-        [...r.unknown, ...r.spelled].forEach((u) => unknown.push(`${u} (in pronounce.json "${w}": "${v}")`));
+        [...r.unknown, ...r.spelled].forEach((u) =>
+          unknown.push(`${u} (in pronounce.json "${w}": "${v}")`),
+        );
         return r.phonemes.replace(/[.,!?;:]+$/, "");
       };
-      const override = lookup(tk.text) ?? (poss && lookup(poss[1]) != null ? lexicon.s(lookup(poss[1])) : null);
+      let override = lookup(tk.text);
+      if (override == null && poss) {
+        const stem = lookup(poss[1]);
+        if (stem != null) override = lexicon.s(stem);
+      }
       if (override != null) tk.ps = override;
       else {
         tk.ps = lexicon.word(tk.text, ctx);
@@ -313,7 +445,9 @@ export function phonemize(text, lexicon, extra = {}) {
       }
       if (tk.suffix === "s" || tk.suffix === "'s") tk.ps = lexicon.s(tk.ps);
     }
-    const first = [...tk.ps].find((c) => VOWELS.has(c) || CONSONANTS.has(c) || NON_QUOTE_PUNCTS.has(c));
+    const first = [...tk.ps].find(
+      (c) => VOWELS.has(c) || CONSONANTS.has(c) || NON_QUOTE_PUNCTS.has(c),
+    );
     if (first) ctx = { futureVowel: NON_QUOTE_PUNCTS.has(first) ? null : VOWELS.has(first) };
   }
   let out = "";
@@ -324,5 +458,9 @@ export function phonemize(text, lexicon, extra = {}) {
     if (next && (tk.space || (!isPunct(tk) && !isPunct(next)))) out += " ";
   });
   // Kokoro v1.0 uses T and t where misaki v2 writes ɾ and ʔ.
-  return { phonemes: out.replace(/ +/g, " ").trim().replaceAll("ɾ", "T").replaceAll("ʔ", "t"), unknown: [...new Set(unknown)], spelled: [...new Set(spelled)] };
+  return {
+    phonemes: out.replace(/ +/g, " ").trim().replaceAll("ɾ", "T").replaceAll("ʔ", "t"),
+    unknown: [...new Set(unknown)],
+    spelled: [...new Set(spelled)],
+  };
 }

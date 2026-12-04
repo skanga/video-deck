@@ -82,7 +82,7 @@ test('narrated overwrite replaces both files with explicit consent', t => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'video.mp4');
   fs.writeFileSync(file, 'old video'); fs.writeFileSync(subtitles.subtitlePath(file), 'old text');
-  subtitles.writeNarratedExport(file, Buffer.from('new video'), 'new text', { overwrite: true });
+  subtitles.writeNarratedExport(file, [Buffer.from('new '), Buffer.from('video')], 'new text', { overwrite: true });
   assert.equal(fs.readFileSync(file, 'utf8'), 'new video');
   assert.equal(fs.readFileSync(subtitles.subtitlePath(file), 'utf8'), 'new text');
 });

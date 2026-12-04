@@ -25,6 +25,9 @@ for(const [name,shots,pattern] of [
   ['unknown transition',[shot({enter:'fade'})],/a.*enter/i],
   ['short outgoing handoff',[shot({len:29}),shot({id:'b',enter:'handoff'})],/handoff.*30/i],
   ['short incoming handoff',[shot(),shot({id:'b',len:29,enter:'handoff'})],/handoff.*30/i],
+  ['short outgoing default dip',[shot({len:10}),shot({id:'b'})],/dip.*22/i],
+  ['short outgoing explicit dip',[shot({len:21}),shot({id:'b',enter:'dip'})],/dip.*22/i],
+  ['short middle shot before dip',[shot(),shot({id:'b',len:10}),shot({id:'c'})],/dip.*22/i],
 ]) {
   test(`rejects ${name} during composition creation`,()=>{
     assert.throws(()=>filmCompositions('Video',shots),pattern);
@@ -33,4 +36,11 @@ for(const [name,shots,pattern] of [
 test('accepts boundary offsets, short cuts, and exactly thirty-frame handoffs',()=>{
   assert.equal(place([shot({len:1,enter:'cut',sayAt:0})]).length,1);
   assert.equal(place([shot({len:30}),shot({id:'b',len:30,enter:'handoff',sayAt:29})]).length,30);
+});
+
+test('dip accepts exactly 22 outgoing frames and a short final incoming shot',()=>{
+  const result=place([shot({len:22}),shot({id:'b',len:1})]);
+  assert.equal(result.length,23);
+  assert.equal(result.placed[1].content,22);
+  assert.equal(place([shot({len:1}),shot({id:'b',len:1,enter:'cut'})]).length,2);
 });

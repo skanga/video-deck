@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {createHash} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
 const exec=promisify(execFile);
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -26,7 +27,15 @@ test('concurrent downloads use unique temporary files and publish complete asset
   const sources=[];
   fs.renameSync=(from,to)=>{sources.push(from);return rename(from,to);};
   globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>{await sleep(20);return Buffer.alloc(256,7);}});
-  const {voiceFile}=await import(`../../scripts/voice/assets.mjs?concurrent=${Date.now()}`);
+  // Give this isolated module a matching fixture digest; production pins remain intact.
+  const digest=createHash('sha256').update(Buffer.alloc(256,7)).digest('hex');
+  const original=fs.readFileSync(path.join(root,'scripts/voice/assets.mjs'),'utf8');
+  const source=original.replace(/("voices\/af_alloy\.bin": ")[a-f0-9]{64}/,`$1${digest}`)
+    .replace('"../npm.mjs"',JSON.stringify(pathToFileURL(path.join(root,'scripts/npm.mjs')).href))
+    .replace('"./cache.mjs"',JSON.stringify(pathToFileURL(path.join(root,'scripts/voice/cache.mjs')).href));
+  assert.ok(source.includes(`"voices/af_alloy.bin": "${digest}"`));
+  const module=path.join(dir,'assets.mjs');fs.writeFileSync(module,source);
+  const {voiceFile}=await import(pathToFileURL(module).href);
   const files=await Promise.all([voiceFile('af_alloy'),voiceFile('af_alloy')]);
   assert.equal(new Set(sources).size,2,'each writer owns a distinct temporary file');
   assert.deepEqual(fs.readFileSync(files[0]),Buffer.alloc(256,7));

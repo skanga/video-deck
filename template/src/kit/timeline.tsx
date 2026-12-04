@@ -9,7 +9,8 @@ export const OUT = 18; // outgoing scene fades faster than the incoming morph, s
 export const READ = 120; // hold after the last text lands: ~4 s of reading time
 
 export type Enter = "cut" | "dip" | "handoff";
-// `len` is the scene's own length. For normal-length shots, cuts/dips add no time;
+// `len` is the scene's own length. Cuts/dips add no time; shots preceding a dip
+// must be at least DIP frames long;
 // each incoming handoff subtracts HAND frames from the sum. place() gives the exact length.
 // `say` is the narration spoken over this shot, starting `sayAt` frames in (default 10).
 export type Shot = { id: string; component: React.FC; len: number; enter?: Enter; say?: string; sayAt?: number };
@@ -36,6 +37,9 @@ export function validateShots(shots: Shot[]): void {
     }
     if (i > 0 && s.enter === "handoff" && (s.len < HAND || shots[i - 1].len < HAND)) {
       throw new Error(`Shot "${s.id}": handoff requires both adjacent shots to be at least ${HAND} frames.`);
+    }
+    if (i > 0 && (s.enter ?? "dip") === "dip" && shots[i - 1].len < DIP) {
+      throw new Error(`Shot "${s.id}": dip requires the preceding shot "${shots[i - 1].id}" to be at least ${DIP} frames. Use enter: "cut" for shorter shots.`);
     }
   });
 }

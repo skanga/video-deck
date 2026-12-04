@@ -460,12 +460,24 @@ node scripts/ci.mjs
 
 The CI script installs locked dependencies, runs checks, scaffolds a fresh project in a path with
 spaces and `&`, probes codecs, and performs a smoke export when supported. It manages its own
-temporary project and writes artifacts under `template/out/ci/`. Hosted CI scheduling and artifact
-uploads require a workflow in the surrounding repository; the script alone does not configure them.
+temporary project and writes artifacts under `template/out/ci/`.
+
+[GitHub Actions](.github/workflows/ci.yml) runs this entrypoint on pushes, pull requests, and manual
+dispatch with Windows, Node 24, and Chrome. Windows matches the visual baselines' capture platform.
+The workflow uploads available doctor reports, visual comparison artifacts, and smoke exports even
+after failures, retaining them for 14 days. Browser updates can expose visual differences; inspect
+the artifacts before changing any baseline.
 
 When contributing a renderer or kit change, include regression coverage and review affected frames.
 Do not change visual baselines just to suppress a failure, and do not claim playback or listening
 checks that were not performed.
+
+JavaScript and TypeScript use double quotes, two-space indentation, semicolons, and standard
+operator and brace spacing. Avoid compressed statements on a single line. The shared
+Prettier configuration lives in `template/.prettierrc.json` and is copied into generated projects;
+the repository root configuration reuses it. Format changed source files with
+`npx prettier@3.6.2 --write <files>` and verify with `npx prettier@3.6.2 --check <files>`.
+Older files are migrated as they are edited; avoid unrelated repository-wide formatting changes.
 
 ## Documentation
 
