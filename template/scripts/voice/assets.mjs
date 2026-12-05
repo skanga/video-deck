@@ -1,7 +1,7 @@
 // Narration assets, fetched once on first use and shared by every project on this machine:
 //   ~/.cache/video-deck/ (or VIDEO_DECK_CACHE)
 // Downloads use fixed upstream commits. All supported assets are SHA-256 checked on download
-// and reuse. The runtime uses a fixed npm version, not this checksum map.
+// and reuse. npm checks runtime package integrity during installation.
 // To use an internal mirror, set VIDEO_DECK_KOKORO_URL and
 // VIDEO_DECK_MISAKI_URL to base URLs laid out like the upstream ones below.
 import { runNpm } from "../npm.mjs";
@@ -19,7 +19,20 @@ const KOKORO_URL = process.env.VIDEO_DECK_KOKORO_URL ?? `https://huggingface.co/
 const MISAKI_REV = "fba1236595f2d2bf21d414ba6e57d25256afada3";
 const MISAKI_URL = process.env.VIDEO_DECK_MISAKI_URL ?? `https://raw.githubusercontent.com/hexgrad/misaki/${MISAKI_REV}/misaki/data`;
 // onnxruntime-web (MIT) runs the model on WebAssembly: no native binaries, same result on every OS.
-const ORT_VERSION = "1.30.0";
+const ortManifest = new URL("./ort/package.json", import.meta.url);
+const ortLock = new URL("./ort/package-lock.json", import.meta.url);
+const ortEntry = path.join("node_modules", "onnxruntime-web", "dist", "ort.node.min.mjs");
+
+function validOrt(dir, version) {
+  if (!fs.statSync(path.join(dir, ortEntry), { throwIfNoEntry: false })?.isFile()) return false;
+  try {
+    const installed = JSON.parse(fs.readFileSync(path.join(dir, "node_modules/onnxruntime-web/package.json"), "utf8"));
+    return installed.name === "onnxruntime-web" && installed.version === version;
+  } catch (error) {
+    if (error.code === "ENOENT" || error instanceof SyntaxError) return false;
+    throw error;
+  }
+}
 
 // Voice digests are the Git LFS SHA-256 object IDs at KOKORO_REV, verified against
 // the resolved file bytes. Source: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices
@@ -103,21 +116,25 @@ export async function dictionaryFiles() {
 
 // Installed into the shared cache, not the project, so projects without narration stay small.
 export async function loadOrt() {
-  const dir = path.join(CACHE, `onnxruntime-web-${ORT_VERSION}`);
-  const entry = path.join(dir, "node_modules", "onnxruntime-web", "dist", "ort.node.min.mjs");
+  const manifest = fs.readFileSync(ortManifest);
+  const version = JSON.parse(manifest).dependencies["onnxruntime-web"];
+  const lock = fs.readFileSync(ortLock);
+  const digest = crypto.createHash("sha256").update(lock).digest("hex");
+  const dir = path.join(CACHE, `onnxruntime-web-${digest}`);
   await withCacheLock(dir, async () => {
-    if (fs.existsSync(entry)) return;
+    if (validOrt(dir, version)) return;
     if (fs.existsSync(dir)) throw new Error(`Incomplete runtime cache at ${dir}. Remove this directory after stopping active narration jobs, then retry.`);
     const staging = fs.mkdtempSync(`${dir}.install-`);
     try {
-      console.log(`  installing onnxruntime-web@${ORT_VERSION} into ${dir} (one time) ...`);
-      runNpm(["install", "--prefix", staging, "--no-audit", "--no-fund", "--loglevel=error", `onnxruntime-web@${ORT_VERSION}`], { timeout: 180000 });
-      const stagedEntry = path.join(staging, path.relative(dir, entry));
-      if (!fs.existsSync(stagedEntry)) throw new Error('Runtime installation did not produce its entrypoint.');
+      fs.writeFileSync(path.join(staging, "package.json"), manifest);
+      fs.writeFileSync(path.join(staging, "package-lock.json"), lock);
+      console.log(`  installing onnxruntime-web@${version} into ${dir} (one time) ...`);
+      runNpm(["ci", "--prefix", staging, "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"], { timeout: 180000 });
+      if (!validOrt(staging, version)) throw new Error("Incomplete runtime installation.");
       fs.renameSync(staging, dir);
     } finally {
       fs.rmSync(staging, { recursive: true, force: true });
     }
   });
-  return import(pathToFileURL(entry).href);
+  return import(pathToFileURL(path.join(dir, ortEntry)).href);
 }

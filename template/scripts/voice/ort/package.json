@@ -1,0 +1,7 @@
+{
+  "name": "video-deck-ort",
+  "private": true,
+  "dependencies": {
+    "onnxruntime-web": "1.30.0"
+  }
+}

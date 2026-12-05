@@ -42,56 +42,73 @@ test('concurrent downloads use unique temporary files and publish complete asset
   assert.deepEqual(fs.readdirSync(path.dirname(files[0])),['af_alloy.bin']);
 });
 
-test('concurrent runtime readers wait for one complete installation',async t=>{
-  const dir=fixture(t), scripts=path.join(dir,'scripts'), cache=path.join(dir,'shared');
-  fs.mkdirSync(path.join(scripts,'voice'),{recursive:true});
-  for(const name of ['assets.mjs','cache.mjs']) {
-    const source=path.join(root,'scripts/voice',name);
-    if(fs.existsSync(source))fs.copyFileSync(source,path.join(scripts,'voice',name));
+function runtimeFixture(t) {
+  const dir = fixture(t);
+  const voice = path.join(dir, 'scripts/voice');
+  const cache = path.join(dir, 'shared');
+  const installs = path.join(dir, 'installs');
+  fs.mkdirSync(voice, {recursive: true});
+  for (const file of ['assets.mjs', 'cache.mjs', 'ort']) {
+    fs.cpSync(path.join(root, 'scripts/voice', file), path.join(voice, file), {recursive: true});
   }
-  const started=path.join(dir,'started'), log=path.join(dir,'installs');
-  fs.writeFileSync(path.join(scripts,'npm.mjs'),`
-    import fs from 'node:fs';import path from 'node:path';
-    export function runNpm(args){
-      fs.appendFileSync(${JSON.stringify(log)},'install\\n');
-      const dir=args[args.indexOf('--prefix')+1];
-      const entry=path.join(dir,'node_modules/onnxruntime-web/dist/ort.node.min.mjs');
-      fs.mkdirSync(path.dirname(entry),{recursive:true});
-      fs.writeFileSync(entry,'export const ready=false;');
-      fs.writeFileSync(${JSON.stringify(started)},'started');
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1000);
-      fs.writeFileSync(entry,'export const ready=true;');
+  fs.writeFileSync(path.join(dir, 'scripts/npm.mjs'), `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import path from 'node:path';
+    export function runNpm(args, options) {
+      const staging = args[2];
+      assert.deepEqual(args, ['ci', '--prefix', staging, '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error']);
+      assert.equal(options.timeout, 180000);
+      for (const file of ['package.json', 'package-lock.json']) {
+        assert.deepEqual(fs.readFileSync(path.join(staging, file)), fs.readFileSync(new URL('./voice/ort/' + file, import.meta.url)));
+      }
+      const pkg = path.join(staging, 'node_modules/onnxruntime-web');
+      fs.mkdirSync(path.join(pkg, 'dist'), {recursive: true});
+      fs.writeFileSync(path.join(pkg, 'dist/ort.node.min.mjs'), 'export const ready=true;');
+      fs.appendFileSync(${JSON.stringify(installs)}, 'install\\n');
+      if (process.env.INSTALL_MODE === 'fail') throw Error('simulated installation failure');
+      if (process.env.INSTALL_MODE === 'slow') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+      if (process.env.INSTALL_MODE === 'incomplete') return;
+      const manifest = JSON.parse(fs.readFileSync(path.join(staging, 'package.json')));
+      fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({name: 'onnxruntime-web', version: manifest.dependencies['onnxruntime-web']}));
     }
   `);
-  const code=`import {loadOrt} from ${JSON.stringify(pathToFileURL(path.join(scripts,'voice/assets.mjs')).href)}; if(!(await loadOrt()).ready)throw Error('PARTIAL_RUNTIME');`;
-  const options={env:{...process.env,VIDEO_DECK_CACHE:cache},timeout:15000};
-  const first=exec(process.execPath,['--input-type=module','-e',code],options);
-  const deadline=Date.now()+5000;
-  while(!fs.existsSync(started)&&Date.now()<deadline)await sleep(10);
-  assert.ok(fs.existsSync(started),'installer starts');
-  const results=await Promise.allSettled([first,...Array.from({length:3},()=>exec(process.execPath,['--input-type=module','-e',code],options))]);
-  for(const result of results)assert.equal(result.status,'fulfilled',result.reason?.stderr);
-  assert.equal(fs.readFileSync(log,'utf8').trim().split('\n').length,1);
-  assert.equal(fs.readdirSync(cache).filter(name=>name.endsWith('.lock')||name.includes('.install-')).length,0);
+  const code = `import {loadOrt} from ${JSON.stringify(pathToFileURL(path.join(voice, 'assets.mjs')).href)}; if (!(await loadOrt()).ready) throw Error('PARTIAL_RUNTIME');`;
+  const run = (mode = '') => exec(process.execPath, ['--input-type=module', '-e', code], {
+    env: {...process.env, VIDEO_DECK_CACHE: cache, INSTALL_MODE: mode}, timeout: 15000,
+  });
+  return {cache, installs, lock: path.join(voice, 'ort/package-lock.json'), run};
+}
+
+test('concurrent runtime readers wait for one complete installation', async t => {
+  const {cache, installs, run} = runtimeFixture(t);
+  await Promise.all(Array.from({length: 4}, () => run('slow')));
+  assert.equal(fs.readFileSync(installs, 'utf8'), 'install\n');
+  assert.equal(fs.readdirSync(cache).length, 1);
 });
 
-test('failed runtime installation is unpublished, cleaned up, and retryable',async t=>{
-  const dir=fixture(t), scripts=path.join(dir,'scripts'), cache=path.join(dir,'shared');
-  fs.mkdirSync(path.join(scripts,'voice'),{recursive:true});
-  for(const name of ['assets.mjs','cache.mjs'])fs.copyFileSync(path.join(root,'scripts/voice',name),path.join(scripts,'voice',name));
-  fs.writeFileSync(path.join(scripts,'npm.mjs'),`
-    import fs from 'node:fs';import path from 'node:path';
-    export function runNpm(args){
-      const entry=path.join(args[args.indexOf('--prefix')+1],'node_modules/onnxruntime-web/dist/ort.node.min.mjs');
-      fs.mkdirSync(path.dirname(entry),{recursive:true});
-      fs.writeFileSync(entry,'export const ready=true;');
-      if(process.env.CACHE_FAIL==='1')throw Error('simulated installation failure');
-    }
-  `);
-  const code=`import {loadOrt} from ${JSON.stringify(pathToFileURL(path.join(scripts,'voice/assets.mjs')).href)}; if(!(await loadOrt()).ready)throw Error('PARTIAL_RUNTIME');`;
-  const run=fail=>exec(process.execPath,['--input-type=module','-e',code],{env:{...process.env,VIDEO_DECK_CACHE:cache,CACHE_FAIL:fail},timeout:10000});
-  await assert.rejects(run('1'),error=>{assert.match(error.stderr,/simulated installation failure/);return true;});
-  assert.deepEqual(fs.readdirSync(cache),[]);
-  await run('0');
-  assert.equal(fs.readdirSync(cache).length,1);
+test('failed and incomplete runtime installations are unpublished and retryable', async t => {
+  const {cache, run} = runtimeFixture(t);
+  await assert.rejects(run('fail'), /simulated installation failure/);
+  assert.deepEqual(fs.readdirSync(cache), []);
+  await assert.rejects(run('incomplete'), /Incomplete runtime installation/);
+  assert.deepEqual(fs.readdirSync(cache), []);
+  await run();
+  const [dir] = fs.readdirSync(cache);
+  fs.writeFileSync(path.join(cache, dir, 'node_modules/onnxruntime-web/package.json'), '{}');
+  await assert.rejects(run(), /Incomplete runtime cache/);
+});
+
+test('the bundled lockfile selects the runtime cache', async t => {
+  const {cache, installs, lock, run} = runtimeFixture(t);
+  const cacheName = () => 'onnxruntime-web-' + createHash('sha256').update(fs.readFileSync(lock)).digest('hex');
+  const original = cacheName();
+  await run();
+  fs.appendFileSync(path.join(cache, original, 'package-lock.json'), ' ');
+  await run();
+  assert.equal(fs.readFileSync(installs, 'utf8'), 'install\n');
+  fs.appendFileSync(lock, '\n');
+  await run();
+  assert.deepEqual(fs.readdirSync(cache).sort(), [original, cacheName()].sort());
+  assert.equal(fs.readFileSync(installs, 'utf8'), 'install\ninstall\n');
 });
